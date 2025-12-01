@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Bloomberg-Style Simulator — Dewangga</title>
+<style>
+  :root{
+    --bg:#071017;
+    --panel:#081620;
+    --muted:#98A0A8;
+    --neon:#00d084;
+    --accent:#ffd24d;
+    --danger:#ff4666;
+    --cyan:#38c6ff;
+    --glass: rgba(255,255,255,0.03);
+    font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#05060a);color:#dfe8ee}
+  .app{display:grid;grid-template-columns:340px 1fr 360px;grid-template-rows:68px 1fr;gap:12px;padding:12px;height:100vh;box-sizing:border-box}
+  header{grid-column:1/4;background:var(--panel);border-radius:8px;padding:10px;display:flex;align-items:center;gap:12px;box-shadow:0 6px 20px rgba(0,0,0,0.6)}
+  .logo{font-weight:700;color:var(--accent);font-size:18px}
+  .hdr-right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .pill{background:var(--glass);padding:6px 10px;border-radius:6px;color:var(--muted);font-size:13px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:12px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.02)}
+  /* Left column */
+  .left{grid-row:2/3;display:flex;flex-direction:column;gap:12px}
+  .wallet .title{font-weight:700;color:var(--neon)}
+  .wallet .big{font-size:20px;font-weight:700;margin-top:6px}
+  .menu{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+  .menu button{background:transparent;border:1px solid rgba(255,255,255,0.03);padding:8px;border-radius:6px;color:var(--muted);text-align:left;cursor:pointer}
+  /* center */
+  .center{display:grid;grid-template-rows:1fr auto;gap:12px;grid-row:2/3}
+  .market{display:flex;gap:12px}
+  .market .tickers{flex:1;display:flex;flex-direction:column;gap:8px}
+  .ticker-row{display:flex;align-items:center;gap:10px;padding:8px;background:rgba(255,255,255,0.01);border-radius:6px}
+  .market .chart{width:420px}
+  canvas{width:100%;height:160px;background:linear-gradient(180deg,#051018,#031018);border-radius:6px}
+  .controls{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .btn{background:var(--panel);padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.02);cursor:pointer;color:var(--muted)}
+  .small{font-size:12px;color:var(--muted)}
+  /* right */
+  .right{grid-row:2/3;display:flex;flex-direction:column;gap:12px}
+  .orderbook{display:flex;gap:8px}
+  .book{flex:1;padding:8px}
+  .mutasi{max-height:240px;overflow:auto;padding:8px}
+  .mutasi li{padding:6px 4px;border-bottom:1px dashed rgba(255,255,255,0.02)}
+  .news{max-height:220px;overflow:auto;padding:8px}
+  .news .item{padding:6px;border-radius:6px;margin-bottom:6px}
+  .green{color:var(--neon)}
+  .red{color:var(--danger)}
+  .yellow{color:var(--accent)}
+  .footerline{font-size:12px;color:var(--muted);text-align:center;padding-top:8px}
+  input[type="number"],input[type="text"]{background:transparent;border:1px solid rgba(255,255,255,0.03);padding:8px;border-radius:6px;color:var(--muted);width:100%}
+  .row{display:flex;gap:8px}
+  .flex{flex:1}
+  .kbd{background:rgba(255,255,255,0.03);padding:3px 6px;border-radius:4px;font-size:12px}
+  a.link{color:var(--cyan);text-decoration:none}
+  @media (max-width:1000px){ .app{grid-template-columns:1fr;grid-template-rows:68px auto auto;overflow:auto} .center{order:2} .left,.right{order:3} .market .chart{width:100%} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">BLOOMBERG-SIM • Dewangga</div>
+    <div class="pill">Mode: <span id="modeLabel">SIMULASI</span></div>
+    <div class="hdr-right">
+      <div class="pill">User: <strong id="userName">Dewangga</strong></div>
+      <div class="pill">NetWorth: <strong id="netWorth">Rp 11.000.000.000</strong></div>
+    </div>
+  </header>
+
+  <!-- Left -->
+  <div class="left">
+    <div class="card wallet">
+      <div class="title">WALLET (SIMULASI)</div>
+      <div class="small">Name: <strong id="nameField">Dewangga</strong></div>
+      <div class="small">Addr: <span id="addrField">E-Wallet Nusantara</span></div>
+      <div class="big green" id="balance">Rp 11.000.000.000</div>
+      <div class="menu">
+        <button id="btnTransfer">Transfer</button>
+        <button id="btnWithdraw">Withdraw</button>
+        <button id="btnDeposit">Deposit</button>
+        <button id="btnExport">Export Mutasi</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="small">Settings</div>
+      <div class="row" style="margin-top:8px">
+        <label class="kbd"><input type="checkbox" id="toggleTicker" checked> Ticker</label>
+        <label class="kbd"><input type="checkbox" id="toggleBeep" checked> Beep</label>
+        <label class="kbd"><input type="checkbox" id="toggleDirection"> Reverse</label>
+      </div>
+      <div style="margin-top:8px" class="small">Chart speed</div>
+      <input id="chartSpeed" type="range" min="20" max="200" value="80" />
+    </div>
+  </div>
+
+  <!-- Center -->
+  <div class="center">
+    <div class="market card">
+      <div class="tickers">
+        <div id="tickerBar" class="ticker-row"></div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <div style="flex:1">
+            <div class="small">Market Feed</div>
+            <div id="marketRows"></div>
+          </div>
+          <div class="market-chart card" style="width:420px">
+            <div class="small">Mini Chart</div>
+            <canvas id="chartCanvas"></canvas>
+            <div class="controls">
+              <button class="btn" id="btnMiniChart">Run Mini Chart</button>
+              <button class="btn" id="btnCandle">Candles</button>
+              <button class="btn" id="btnClear">Refresh</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+      <div class="small">Menu: quick keys — <span class="kbd">1 Transfer</span> <span class="kbd">2 Withdraw</span> <span class="kbd">3 Deposit</span> <span class="kbd">T Ticker</span></div>
+      <div>
+        <button id="openTrader" class="btn">Open Trader Mode</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right -->
+  <div class="right">
+    <div class="card orderbook">
+      <div style="flex:1" class="book">
+        <div class="small">Top Movers</div>
+        <div id="movers"></div>
+      </div>
+      <div style="flex:1" class="book">
+        <div class="small">Orderbook</div>
+        <div id="orderbook"></div>
+      </div>
+    </div>
+
+    <div class="card news">
+      <div class="small">Market News</div>
+      <div id="newsList"></div>
+    </div>
+
+    <div class="card">
+      <div class="small">Riwayat / Mutasi</div>
+      <ul id="mutasi" class="mutasi"></ul>
+      <div class="footerline">Simulasi — data tersimpan di localStorage</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modals (simple) -->
+<div id="modalRoot" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);align-items:center;justify-content:center">
+  <div id="modal" style="background:#06121a;padding:16px;border-radius:8px;min-width:320px;color:var(--muted)"></div>
+</div>
+
+<script>
+/* ---------------------------
+   Data & helpers
+   --------------------------- */
+const state = {
+  name: localStorage.getItem('sim_name') || 'Dewangga',
+  addr: localStorage.getItem('sim_addr') || 'E-Wallet Nusantara',
+  balance: Number(localStorage.getItem('sim_balance')) || 11000000000,
+  history: JSON.parse(localStorage.getItem('sim_history')||'[]'),
+  news: [
+    "BTC mengalami lonjakan likuiditas (SIMULASI)",
+    "ETH upgrade dibahas komunitas dev (SIMULASI)",
+    "BNB volume melonjak di exchange fiksi (SIMULASI)",
+    "SOL koreksi teknikal mendekati support (SIMULASI)",
+    "Sentimen pasar cenderung risk-on (SIMULASI)",
+    "ALERT: Pergerakan volatilitas tinggi (SIMULASI)"
+  ],
+  coins: ['BTC','ETH','BNB','SOL','XRP','DOGE'],
+  prices: [720000000,45000000,6200000,2400000,9800,140],
+  vol: [12000,8000,6000,4000,3000,90000]
+};
+
+const els = {
+  balance: document.getElementById('balance'),
+  netWorth: document.getElementById('netWorth'),
+  userName: document.getElementById('userName'),
+  nameField: document.getElementById('nameField'),
+  addrField: document.getElementById('addrField'),
+  mutasi: document.getElementById('mutasi'),
+  newsList: document.getElementById('newsList'),
+  tickerBar: document.getElementById('tickerBar'),
+  marketRows: document.getElementById('marketRows'),
+  movers: document.getElementById('movers'),
+  orderbook: document.getElementById('orderbook'),
+  chartCanvas: document.getElementById('chartCanvas'),
+  modalRoot: document.getElementById('modalRoot'),
+  modal: document.getElementById('modal'),
+};
+
+function saveState(){
+  localStorage.setItem('sim_balance', state.balance);
+  localStorage.setItem('sim_history', JSON.stringify(state.history));
+  localStorage.setItem('sim_name', state.name);
+  localStorage.setItem('sim_addr', state.addr);
+}
+
+function money(x){ return 'Rp '+x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
+
+/* ---------------------------
+   Renderers
+   --------------------------- */
+function renderWallet(){
+  els.balance.textContent = money(state.balance);
+  els.netWorth.textContent = money(state.balance);
+  els.userName.textContent = state.name;
+  els.nameField.textContent = state.name;
+  els.addrField.textContent = state.addr;
+  renderHistory();
+}
+function renderHistory(){
+  els.mutasi.innerHTML = '';
+  state.history.slice().reverse().forEach(h => {
+    const li = document.createElement('li'); li.textContent = h; els.mutasi.appendChild(li);
+  });
+}
+
+function renderNews(){
+  els.newsList.innerHTML = '';
+  state.news.forEach(n=>{
+    const div = document.createElement('div'); div.className='item card';
+    div.innerHTML = colorizeNews(n);
+    els.newsList.appendChild(div);
+  });
+}
+
+function renderMarket(){
+  els.marketRows.innerHTML = '';
+  state.coins.forEach((c,i)=>{
+    const row = document.createElement('div'); row.className='ticker-row';
+    const left = document.createElement('div'); left.style.flex='1'; left.innerHTML=`<strong style="color:var(--accent)">${c}</strong> : ${money(state.prices[i])}`;
+    const right = document.createElement('div'); right.innerHTML = delta(i);
+    row.appendChild(left); row.appendChild(right); els.marketRows.appendChild(row);
+  });
+  renderMovers();
+  renderOrderbook();
+}
+
+function renderMovers(){
+  // compute percent change randomish
+  const arr = state.coins.map((c,i)=>({c,idx:i,change:(Math.random()*4-2)}));
+  arr.sort((a,b)=>b.change-a.change);
+  let html='';
+  html += '<div style="display:flex;gap:8px"><div style="flex:1"><strong>Gainers</strong><br>';
+  html += arr.slice(0,2).map(x=>`${x.c} ${money(state.prices[x.idx])} (${x.change.toFixed(2)}%)`).join('<br>');
+  html += '</div>';
+  html += '<div style="flex:1"><strong>Losers</strong><br>';
+  html += arr.slice(-2).map(x=>`${x.c} ${money(state.prices[x.idx])} (${x.change.toFixed(2)}%)`).join('<br>');
+  html += '</div></div>';
+  els.movers.innerHTML = html;
+}
+
+function renderOrderbook(){
+  // simple snapshot around BTC
+  const bids = [state.prices[0]-10000, state.prices[0]-20000, state.prices[0]-30000];
+  const asks = [state.prices[0]+10000, state.prices[0]+20000, state.prices[0]+30000];
+  let h = '<div style="display:flex;gap:8px"><div style="flex:1"><strong>BIDS</strong><br>';
+  h += bids.map((p,i)=> `${money(p)} • ${[100,80,60][i]} units`).join('<br>');
+  h += '</div><div style="flex:1"><strong>ASKS</strong><br>';
+  h += asks.map((p,i)=> `${money(p)} • ${[50,90,40][i]} units`).join('<br>');
+  h += '</div></div>';
+  els.orderbook.innerHTML = h;
+}
+
+/* ---------------------------
+   Utility & colorize
+   --------------------------- */
+function colorizeNews(n){
+  const l = n.toLowerCase();
+  if(/(naik|melonjak|pump|inflow|lonjakan|bull|ath)/.test(l)) return `<div class="green">${n}</div>`;
+  if(/(turun|koreksi|dump|crash|rugi|outflow)/.test(l)) return `<div class="red">${n}</div>`;
+  if(/(alert|breaking)/i.test(n)) return `<div class="yellow"><strong>${n}</strong></div>`;
+  return `<div>${n}</div>`;
+}
+
+function delta(i){
+  const prev = state.prices[i] + (Math.random()*20000-10000);
+  const cur = state.prices[i];
+  const d = cur - prev;
+  if(d>0) return `<span style="color:var(--neon)">▲ ${money(Math.abs(d))}</span>`;
+  if(d<0) return `<span style="color:var(--danger)">▼ ${money(Math.abs(d))}</span>`;
+  return `<span style="color:var(--muted)">-</span>`;
+}
+
+/* ---------------------------
+   Ticker: smooth, anti-spam
+   --------------------------- */
+let tickerTimer = null;
+function startTicker(){
+  stopTicker();
+  const el = els.tickerBar;
+  const plain = state.news.join('   •   ') + '   •   ';
+  let pos = 0;
+  const width = 70;
+  const maxFrames = 1000;
+  let frames = 0;
+  const direction = document.getElementById('toggleDirection').checked ? -1 : 1;
+
+  // build long string
+  const long = plain.repeat(6);
+  function step(){
+    if(!document.getElementById('toggleTicker').checked){ el.textContent=''; return; }
+    const slice = long.substr(pos, width);
+    el.innerHTML = `<strong style="color:var(--cyan)">Bloomberg LIVE:</strong> <span style="color:var(--muted)">${slice}</span>`;
+    // beep for keywords
+    const sU = slice.toUpperCase();
+    if(document.getElementById('toggleBeep').checked && /BTC|ETH|ALERT|BREAKING/.test(sU)) beep();
+    pos = (pos + (direction===1?1:-1) + long.length) % long.length;
+    frames++;
+    if(frames < maxFrames) tickerTimer = setTimeout(step, Number(document.getElementById('chartSpeed').value));
+    else tickerTimer = setTimeout(()=>frames=0, Number(document.getElementById('chartSpeed').value));
+  }
+  step();
+}
+function stopTicker(){ if(tickerTimer) clearTimeout(tickerTimer); tickerTimer=null; }
+
+/* simple beep */
+function beep(){ if(document.getElementById('toggleBeep').checked) { try{ const ctx = new (window.AudioContext||window.webkitAudioContext)(); const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=880; o.connect(ctx.destination); o.start(); setTimeout(()=>{o.stop();ctx.close()},80); }catch(e){} } }
+
+/* ---------------------------
+   Chart (canvas) mini realtime
+   --------------------------- */
+const canvas = els.chartCanvas;
+const ctx = canvas.getContext('2d');
+function resizeCanvas(){ canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; }
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+let chartInterval = null;
+function runMiniChart(){
+  if(chartInterval) { clearInterval(chartInterval); chartInterval=null; return; }
+  let points = new Array(60).fill(100).map((v,i)=>100 + Math.round(Math.sin(i/4)*6));
+  function draw(){
+    resizeCanvas();
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // background grid
+    ctx.fillStyle = '#021017'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    const w = canvas.width, h = canvas.height;
+    // update points
+    const change = Math.random()*6-3;
+    points.push(Math.max(10, Math.min(200, Math.round(points[points.length-1] + change))));
+    points.shift();
+    // draw line
+    ctx.beginPath();
+    for(let i=0;i<points.length;i++){
+      const x = i*(w/points.length);
+      const y = h - (points[i]/220*h);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle = '#00d084'; ctx.lineWidth=2; ctx.stroke();
+    // fill
+    ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath();
+    ctx.fillStyle = 'rgba(0,208,132,0.06)'; ctx.fill();
+  }
+  chartInterval = setInterval(draw, Number(document.getElementById('chartSpeed').value));
+}
+
+/* ---------------------------
+   Modal helpers for forms
+   --------------------------- */
+function showModal(html){
+  els.modal.innerHTML = html;
+  els.modalRoot.style.display='flex';
+}
+function closeModal(){
+  els.modalRoot.style.display='none';
+  els.modal.innerHTML = '';
+}
+
+/* ---------------------------
+   Actions: transfer / withdraw / deposit
+   --------------------------- */
+function actionTransfer(){
+  showModal(`<div><h3 style="color:var(--accent)">Transfer (SIMULASI)</h3>
+    <div style="margin-top:8px"><input id="tfTo" type="text" placeholder="Nama penerima" /></div>
+    <div style="margin-top:8px"><input id="tfNom" type="number" placeholder="Nominal (angka)" /></div>
+    <div style="margin-top:10px"><button id="doTf" class="btn">Kirim</button> <button id="cTf" class="btn">Batal</button></div></div>`);
+  document.getElementById('cTf').onclick = closeModal;
+  document.getElementById('doTf').onclick = ()=>{
+    const to = document.getElementById('tfTo').value || 'Unknown';
+    const n = Number(document.getElementById('tfNom').value||0);
+    if(!n || n<=0){ alert('Nominal tidak valid'); return; }
+    if(n > state.balance){ alert('Saldo tidak cukup'); return; }
+    state.balance -= n; state.history.push(`Transfer ke ${to} : ${money(n)}`);
+    saveState(); renderWallet(); closeModal();
+  };
+}
+
+function actionWithdraw(){
+  showModal(`<div><h3 style="color:var(--accent)">Withdraw (SIMULASI)</h3>
+    <div style="margin-top:8px"><input id="wdNom" type="number" placeholder="Nominal (angka)" /></div>
+    <div style="margin-top:10px"><button id="doWd" class="btn">Tarik</button> <button id="cWd" class="btn">Batal</button></div></div>`);
+  document.getElementById('cWd').onclick = closeModal;
+  document.getElementById('doWd').onclick = ()=>{
+    const n = Number(document.getElementById('wdNom').value||0);
+    if(!n || n<=0){ alert('Nominal tidak valid'); return; }
+    if(n > state.balance){ alert('Saldo tidak cukup'); return; }
+    state.balance -= n; state.history.push(`Withdraw : ${money(n)}`);
+    saveState(); renderWallet(); closeModal();
+  };
+}
+
+function actionDeposit(){
+  showModal(`<div><h3 style="color:var(--accent)">Deposit (SIMULASI)</h3>
+    <div style="margin-top:8px"><input id="dpNom" type="number" placeholder="Nominal (angka)" /></div>
+    <div style="margin-top:10px"><button id="doDp" class="btn">Deposit</button> <button id="cDp" class="btn">Batal</button></div></div>`);
+  document.getElementById('cDp').onclick = closeModal;
+  document.getElementById('doDp').onclick = ()=>{
+    const n = Number(document.getElementById('dpNom').value||0);
+    if(!n || n<=0){ alert('Nominal tidak valid'); return; }
+    state.balance += n; state.history.push(`Deposit : ${money(n)}`);
+    saveState(); renderWallet(); closeModal();
+  };
+}
+
+/* ---------------------------
+   Export CSV
+   --------------------------- */
+function exportCSV(){
+  if(state.history.length===0){ alert('Belum ada mutasi'); return; }
+  const rows = ['timestamp,desc'];
+  const now = new Date();
+  state.history.forEach(h=>{
+    rows.push(`${now.toISOString()},${h.replace(/,/g,';')}`);
+  });
+  const blob = new Blob([rows.join('\n')], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'mutasi_sim.csv'; a.click(); URL.revokeObjectURL(url);
+}
+
+/* ---------------------------
+   Market update loop
+   --------------------------- */
+let marketTimer = null;
+function startMarket(){
+  if(marketTimer) clearInterval(marketTimer);
+  marketTimer = setInterval(()=>{
+    // update fake prices slightly
+    for(let i=0;i<state.prices.length;i++){
+      const p = state.prices[i];
+      const change = Math.round((Math.random()*20000 - 10000) * (i===0?1: (i===1?0.6:0.2)));
+      state.prices[i] = Math.max(100, p + change);
+    }
+    renderMarket();
+  }, 1500);
+}
+
+/* ---------------------------
+   Small UI wiring
+   --------------------------- */
+document.getElementById('btnTransfer').onclick = actionTransfer;
+document.getElementById('btnWithdraw').onclick = actionWithdraw;
+document.getElementById('btnDeposit').onclick = actionDeposit;
+document.getElementById('btnExport').onclick = exportCSV;
+document.getElementById('btnMiniChart').onclick = runMiniChart;
+document.getElementById('btnCandle').onclick = ()=>{ asciiCandlesDemo(); };
+document.getElementById('btnClear').onclick = ()=>{ renderMarket(); renderNews(); };
+document.getElementById('openTrader').onclick = ()=>{ traderMode(); };
+document.getElementById('toggleTicker').addEventListener('change', ()=>{ if(this.checked) startTicker(); else stopTicker();});
+document.getElementById('chartSpeed').addEventListener('input', ()=>{ /* speed controlled in functions */});
+document.getElementById('modalRoot').addEventListener('click', (e)=>{ if(e.target===els.modalRoot) closeModal(); });
+
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='1') actionTransfer();
+  if(e.key==='2') actionWithdraw();
+  if(e.key==='3') actionDeposit();
+  if(e.key.toLowerCase()==='t') {
+    const el = document.getElementById('toggleTicker'); el.checked = !el.checked;
+    if(el.checked) startTicker(); else stopTicker();
+  }
+});
+
+/* ascii candles demo (in modal) */
+function asciiCandlesDemo(){
+  showModal('<div style="max-height:60vh;overflow:auto;color:var(--muted);"><h3 style="color:var(--accent)">Candlestick Demo</h3><pre id="candleArea" style="white-space:pre-wrap"></pre><div style="margin-top:8px"><button id="closeC" class="btn">Close</button></div></div>');
+  const area = document.getElementById('candleArea');
+  let out='';
+  for(let c=0;c<30;c++){
+    const open = Math.round(1000 + Math.random()*200);
+    const close = open + Math.round(Math.random()*80 - 40);
+    const high = Math.max(open,close) + Math.round(Math.random()*20);
+    const low = Math.min(open,close) - Math.round(Math.random()*20);
+    const bar = (close>=open)?'▇'.repeat(Math.max(1,Math.floor((close-open+8)/2))):'▁'.repeat(Math.max(1,Math.floor((open-close+8)/2)));
+    out += `${(close>=open)?'+' : '-'} O:${open} L:${low} H:${high} C:${close} ${bar}\n`;
+  }
+  area.textContent = out;
+  document.getElementById('closeC').onclick = closeModal;
+}
+
+/* trader mode (simple overlay) */
+function traderMode(){
+  showModal(`<div style="min-width:480px;color:var(--muted)"><h3 style="color:var(--accent)">TRADER MODE (SIMULASI)</h3>
+    <div style="display:flex;gap:10px">
+      <div style="flex:1">
+        <div><strong>Tickers</strong><div id="tmTickers"></div></div>
+        <div style="margin-top:10px"><button id="tmTickerBtn" class="btn">Run Ticker Short</button> <button id="tmClose" class="btn">Close</button></div>
+      </div>
+      <div style="width:200px">
+        <div><strong>Portfolio</strong><div id="tmPort"></div></div>
+      </div>
+    </div></div>`);
+  document.getElementById('tmClose').onclick = closeModal;
+  document.getElementById('tmTickerBtn').onclick = ()=>{ startTicker(); setTimeout(()=>{ stopTicker(); },6000); };
+  const tmTick = document.getElementById('tmTickers');
+  tmTick.innerHTML = state.coins.map((c,i)=>`<div>${c} : ${money(state.prices[i])}</div>`).join('');
+  document.getElementById('tmPort').innerHTML = `Net: ${money(state.balance)}`;
+}
+
+/* ---------------------------
+   Init
+   --------------------------- */
+renderWallet();
+renderNews();
+renderMarket();
+startMarket();
+startTicker();
+
+</script>
+</body>
+</html>
